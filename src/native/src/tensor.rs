@@ -365,9 +365,9 @@ impl TensorStore {
         let dev = crate::device::GpuDevice::instance();
         let t = self.get(id);
         if t.is_contiguous() {
-            dev.stream.memcpy_dtov(&t.data).unwrap()
+            dev.stream.clone_dtoh(&t.data).unwrap()
         } else {
-            let host = dev.stream.memcpy_dtov(&t.data).unwrap();
+            let host = dev.stream.clone_dtoh(&t.data).unwrap();
             let size = t.size;
             let ndim = t.shape.len();
             let out_strides = compute_strides(&t.shape);
@@ -388,7 +388,7 @@ impl TensorStore {
 
     pub fn get_scalar(&self, id: TensorId) -> f32 {
         let dev = crate::device::GpuDevice::instance();
-        let v = dev.stream.memcpy_dtov(&self.get(id).data).unwrap();
+        let v = dev.stream.clone_dtoh(&self.get(id).data).unwrap();
         v[0]
     }
 
@@ -460,7 +460,7 @@ impl TensorStore {
     pub fn from_slice(&mut self, src: &[f32], shape: &[usize]) -> TensorId {
         let size = shape_size(shape);
         let dev = crate::device::GpuDevice::instance();
-        let data = dev.stream.memcpy_stod(&src[..size]).unwrap();
+        let data = dev.stream.clone_htod(&src[..size]).unwrap();
         let strides = compute_strides(shape);
         self.insert(GpuTensor {
             data, shape: shape.to_vec(), strides, size,

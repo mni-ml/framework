@@ -67,7 +67,7 @@ pub fn create_dataset(data: &[i32], int_store: &mut IntStore) -> usize {
 #[cfg(feature = "cuda")]
 pub fn create_dataset(data: &[i32], int_store: &mut IntStore) -> usize {
     let dev = GpuDevice::instance();
-    let gpu_data = dev.stream.memcpy_stod(data).unwrap();
+    let gpu_data = dev.stream.clone_htod(data).unwrap();
     let buf = IntBuffer {
         len: data.len(),
         data: gpu_data,
@@ -120,7 +120,7 @@ pub fn sample_batch(
     let offsets: Vec<i32> = (0..batch_size)
         .map(|_| rng.gen_range(0..(ds_len - block_size - 1) as i32))
         .collect();
-    let offsets_gpu: CudaSlice<i32> = dev.stream.memcpy_stod(&offsets).unwrap();
+    let offsets_gpu: CudaSlice<i32> = dev.stream.clone_htod(&offsets).unwrap();
 
     let total = batch_size * block_size;
     let inp_gpu: CudaSlice<i32> = dev.stream.alloc_zeros(total).unwrap();

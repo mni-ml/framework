@@ -72,6 +72,6 @@ pub fn scale_grads(param_ids: &[TensorId], inv_scale: f32, store: &mut TensorSto
         }
     }
 
-    let result: Vec<f32> = dev.stream.memcpy_dtov(&result_buf).unwrap();
+    let result: Vec<f32> = dev.stream.clone_dtoh(&result_buf).unwrap();
     result[0] > 0.0
 }

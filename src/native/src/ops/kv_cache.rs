@@ -425,11 +425,11 @@ fn quantize_rows_cuda(
     }
     let q_host = dev
         .stream
-        .memcpy_dtov(&q_buf)
+        .clone_dtoh(&q_buf)
         .map_err(|e| format!("copy quantized data failed: {e}"))?;
     let s_host = dev
         .stream
-        .memcpy_dtov(&scale_buf)
+        .clone_dtoh(&scale_buf)
         .map_err(|e| format!("copy quant scales failed: {e}"))?;
     Ok((q_host, s_host))
 }
@@ -444,11 +444,11 @@ fn dequantize_rows_cuda(
     let dev = GpuDevice::instance();
     let q_buf: CudaSlice<i8> = dev
         .stream
-        .memcpy_stod(src_i8)
+        .clone_htod(src_i8)
         .map_err(|e| format!("upload quantized rows failed: {e}"))?;
     let scale_buf: CudaSlice<f32> = dev
         .stream
-        .memcpy_stod(scales)
+        .clone_htod(scales)
         .map_err(|e| format!("upload scales failed: {e}"))?;
     let out_buf: CudaSlice<f32> = dev
         .stream
@@ -472,6 +472,6 @@ fn dequantize_rows_cuda(
             .map_err(|e| format!("dequant kernel launch failed: {e}"))?;
     }
     dev.stream
-        .memcpy_dtov(&out_buf)
+        .clone_dtoh(&out_buf)
         .map_err(|e| format!("download dequant output failed: {e}"))
 }

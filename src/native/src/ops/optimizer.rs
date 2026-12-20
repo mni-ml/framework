@@ -163,7 +163,7 @@ pub fn grad_norm(param_ids: &[TensorId], store: &TensorStore) -> f32 {
                     .unwrap();
             }
 
-            let partial_host: Vec<f32> = dev.stream.memcpy_dtov(&partial).unwrap();
+            let partial_host: Vec<f32> = dev.stream.clone_dtoh(&partial).unwrap();
             for &v in &partial_host {
                 total_norm_sq += v as f64;
             }
