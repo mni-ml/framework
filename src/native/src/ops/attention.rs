@@ -213,9 +213,6 @@ pub fn flash_attention_backward(
         let dq_id = store.zeros(&shape);
         let dk_id = store.zeros(&shape);
         let dv_id = store.zeros(&shape);
-        // The backward kernel accumulates into dK and dV, including reused buffers.
-        dev.stream.memset_zeros(&mut store.get_mut(dk_id).data).unwrap();
-        dev.stream.memset_zeros(&mut store.get_mut(dv_id).data).unwrap();
 
         let dq_ptr = store.dev_ptr(dq_id);
         let dk_ptr = store.dev_ptr(dk_id);

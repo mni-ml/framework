@@ -584,6 +584,10 @@ pub fn flash_attention(q: u32, k: u32, v: u32, scale: f64, causal: bool) -> Resu
     if shape != store.shape(k as TensorId) || shape != store.shape(v as TensorId) {
         return Err(Error::from_reason("attention Q, K, and V shapes must match"));
     }
+    // The CUDA kernel uses one thread per head-dim element, and a block holds at most 1024 threads.
+    if shape[shape.len() - 1] > 1024 {
+        return Err(Error::from_reason("attention head_dim must be <= 1024"));
+    }
     Ok(ops::attention::flash_attention(
         q as TensorId, k as TensorId, v as TensorId,
         scale as f32, causal, store, tape,
