@@ -11,16 +11,38 @@ import { assert, skip, section } from './helpers.js';
 section('FlashAttention / ResidualLayerNorm / BiasGelu');
 
 if (typeof native.flashAttention === 'function') {
-    const nHeads = 2, seqLen = 4, headDim = 8;
-    const qAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
-    const kAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
-    const vAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
+    const batch = 2, nHeads = 2, seqLen = 4, headDim = 8;
+    const shape = [batch, nHeads, seqLen, headDim];
+    const qAtt = Tensor.rand(shape);
+    const kAtt = Tensor.rand(shape);
+    const vAtt = Tensor.rand(shape);
     const scale = 1.0 / Math.sqrt(headDim);
     const attOut = flashAttention(qAtt, kAtt, vAtt, scale, true);
-    assert(attOut.shape[0] === 1, 'attention batch');
+    assert(attOut.shape[0] === batch, 'attention batch');
     assert(attOut.shape[1] === nHeads, 'attention heads');
     assert(attOut.shape[2] === seqLen, 'attention seq_len');
     assert(attOut.shape[3] === headDim, 'attention head_dim');
+    const outData = attOut.toFloat32();
+    const valueData = vAtt.toFloat32();
+    assert(valueData.every((value, index) =>
+        index % (seqLen * headDim) >= headDim || Math.abs(outData[index] - value) < 1e-5
+    ), 'causal attention preserves the first value row for every batch and head');
+
+    const flatShape = [batch * nHeads, seqLen, headDim];
+    const flatOut = flashAttention(qAtt.view(...flatShape), kAtt.view(...flatShape), vAtt.view(...flatShape), scale, true);
+    assert(flatOut.shape.join(',') === flatShape.join(','), 'flattened attention shape');
+    assert(flatOut.toFloat32().every((value, index) => Math.abs(value - outData[index]) < 1e-5), 'flattened attention values');
+
+    const zeroData = new Float32Array(batch * nHeads * seqLen * headDim);
+    const qZero = Tensor.fromFloat32(zeroData, shape);
+    const kZero = Tensor.fromFloat32(zeroData, shape);
+    const vGrad = Tensor.ones(shape).setRequiresGrad(true);
+    flashAttention(qZero, kZero, vGrad, scale, true).sum().backward();
+    assert(vGrad.grad?.shape.join(',') === shape.join(','), 'attention value gradient preserves input shape');
+    const expectedGrad = [1 + 1 / 2 + 1 / 3 + 1 / 4, 1 / 2 + 1 / 3 + 1 / 4, 1 / 3 + 1 / 4, 1 / 4];
+    assert(vGrad.grad!.toFloat32().every((value, index) =>
+        Math.abs(value - expectedGrad[Math.floor(index / headDim) % seqLen]) < 1e-5
+    ), 'causal attention value gradients');
 } else {
     skip('flashAttention not available in CPU build');
 }
