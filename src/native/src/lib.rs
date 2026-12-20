@@ -574,13 +574,24 @@ pub fn tile(input: u32, reps: Vec<i64>) -> u32 {
 
 #[cfg(feature = "cuda")]
 #[napi]
-pub fn flash_attention(q: u32, k: u32, v: u32, scale: f64, causal: bool) -> u32 {
+pub fn flash_attention(q: u32, k: u32, v: u32, scale: f64, causal: bool) -> Result<u32> {
     let mut eng = engine().lock();
     let Engine { store, tape, .. } = &mut *eng;
-    ops::attention::flash_attention(
+    let shape = store.shape(q as TensorId);
+    if !(3..=4).contains(&shape.len()) || shape.contains(&0) {
+        return Err(Error::from_reason("attention expects a non-empty [B*H, S, D] or [B, H, S, D] tensor"));
+    }
+    if shape != store.shape(k as TensorId) || shape != store.shape(v as TensorId) {
+        return Err(Error::from_reason("attention Q, K, and V shapes must match"));
+    }
+    // The CUDA kernel uses one thread per head-dim element, and a block holds at most 1024 threads.
+    if shape[shape.len() - 1] > 1024 {
+        return Err(Error::from_reason("attention head_dim must be <= 1024"));
+    }
+    Ok(ops::attention::flash_attention(
         q as TensorId, k as TensorId, v as TensorId,
         scale as f32, causal, store, tape,
-    ) as u32
+    ) as u32)
 }
 
 

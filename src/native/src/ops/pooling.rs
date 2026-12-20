@@ -223,7 +223,7 @@ pub fn maxpool2d_forward(
             .launch(launch_cfg(out_size as u32)).unwrap();
     }
 
-    let argmax_host: Vec<i32> = dev.stream.memcpy_dtov(&argmax_i32).unwrap();
+    let argmax_host: Vec<i32> = dev.stream.clone_dtoh(&argmax_i32).unwrap();
     let argmax_f32: Vec<f32> = argmax_host.iter().map(|&x| x as f32).collect();
     let argmax_id = store.from_vec(argmax_f32, &[out_size]);
 

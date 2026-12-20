@@ -1,5 +1,4 @@
-#include <stdint.h>
-#include <math.h>
+// NVRTC provides device math builtins without system headers.
 
 extern "C" __global__
 void compute_rowwise_scale_f32(
@@ -24,7 +23,7 @@ extern "C" __global__
 void quantize_rowwise_i8_f32(
     const float* __restrict__ input,   // [rows, D]
     const float* __restrict__ scales,  // [rows]
-    int8_t* __restrict__ output,       // [rows, D]
+    signed char* __restrict__ output,  // [rows, D]
     int rows,
     int d
 ) {
@@ -36,12 +35,12 @@ void quantize_rowwise_i8_f32(
     float inv_scale = 1.0f / scale;
     float q = roundf(input[idx] * inv_scale);
     q = fminf(127.0f, fmaxf(-127.0f, q));
-    output[idx] = (int8_t)q;
+    output[idx] = (signed char)q;
 }
 
 extern "C" __global__
 void dequantize_rowwise_i8_f32(
-    const int8_t* __restrict__ input,  // [rows, D]
+    const signed char* __restrict__ input, // [rows, D]
     const float* __restrict__ scales,  // [rows]
     float* __restrict__ output,        // [rows, D]
     int rows,

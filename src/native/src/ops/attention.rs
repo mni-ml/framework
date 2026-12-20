@@ -7,6 +7,11 @@ use crate::device::GpuDevice;
 #[cfg(feature = "cuda")]
 use cudarc::driver::{LaunchConfig, PushKernelArg};
 
+fn attention_dimensions(shape: &[usize]) -> (usize, usize, usize) {
+    let sequence_axis = shape.len() - 2;
+    (shape[..sequence_axis].iter().product(), shape[sequence_axis], shape[sequence_axis + 1])
+}
+
 // =========================================================================
 // Flash Attention forward
 // =========================================================================
@@ -18,9 +23,7 @@ pub fn flash_attention(
     store: &mut TensorStore, tape: &mut Tape,
 ) -> TensorId {
     let q_shape = store.shape(q).to_vec();
-    let bh = q_shape[0];
-    let s = q_shape[1];
-    let d = q_shape[2];
+    let (bh, s, d) = attention_dimensions(&q_shape);
 
     let q_data = store.to_host(q);
     let k_data = store.to_host(k);
@@ -61,7 +64,7 @@ pub fn flash_attention(
         }
     }
 
-    let out_id = store.from_vec(out, &[bh, s, d]);
+    let out_id = store.from_vec(out, &q_shape);
     let lse_id = store.from_vec(lse, &[bh, s]);
 
     tape.record(TapeEntry {
@@ -83,9 +86,7 @@ pub fn flash_attention(
     store: &mut TensorStore, tape: &mut Tape,
 ) -> TensorId {
     let q_shape = store.shape(q).to_vec();
-    let bh = q_shape[0];
-    let s = q_shape[1];
-    let d = q_shape[2];
+    let (bh, s, d) = attention_dimensions(&q_shape);
 
     let dev = GpuDevice::instance();
 
@@ -93,7 +94,7 @@ pub fn flash_attention(
     let k_ptr = store.dev_ptr(k);
     let v_ptr = store.dev_ptr(v);
 
-    let out_id = store.zeros(&[bh, s, d]);
+    let out_id = store.zeros(&q_shape);
     let out_ptr = store.dev_ptr(out_id);
     let lse_id = store.zeros(&[bh, s]);
     let lse_ptr = store.dev_ptr(lse_id);
@@ -145,7 +146,8 @@ pub fn flash_attention_backward(
     grad: TensorId, saved: &SavedContext, store: &mut TensorStore,
 ) -> Vec<Option<TensorId>> {
     if let SavedContext::FlashAttention { q, k, v, out, lse, scale, s, d, causal } = saved {
-        let bh = store.shape(*q)[0];
+        let shape = store.shape(*q).to_vec();
+        let (bh, _, _) = attention_dimensions(&shape);
         let q_data = store.to_host(*q);
         let k_data = store.to_host(*k);
         let v_data = store.to_host(*v);
@@ -191,7 +193,6 @@ pub fn flash_attention_backward(
             }
         }
 
-        let shape = vec![bh, *s, *d];
         vec![
             Some(store.from_vec(dq, &shape)),
             Some(store.from_vec(dk, &shape)),
@@ -205,12 +206,13 @@ pub fn flash_attention_backward(
     grad: TensorId, saved: &SavedContext, store: &mut TensorStore,
 ) -> Vec<Option<TensorId>> {
     if let SavedContext::FlashAttention { q, k, v, out, lse, scale, s, d, causal } = saved {
-        let bh = store.shape(*q)[0];
+        let shape = store.shape(*q).to_vec();
+        let (bh, _, _) = attention_dimensions(&shape);
         let dev = GpuDevice::instance();
 
-        let dq_id = store.zeros(&[bh, *s, *d]);
-        let dk_id = store.zeros(&[bh, *s, *d]);
-        let dv_id = store.zeros(&[bh, *s, *d]);
+        let dq_id = store.zeros(&shape);
+        let dk_id = store.zeros(&shape);
+        let dv_id = store.zeros(&shape);
 
         let dq_ptr = store.dev_ptr(dq_id);
         let dk_ptr = store.dev_ptr(dk_id);

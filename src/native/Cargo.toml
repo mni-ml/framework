@@ -15,7 +15,7 @@ webgpu = ["dep:wgpu", "dep:pollster"]
 [dependencies]
 napi = { version = "2", features = ["napi8"] }
 napi-derive = "2"
-cudarc = { version = "0.16", features = ["cublas", "nvrtc", "curand", "cuda-version-from-build-system"], optional = true }
+cudarc = { version = "0.19.9", features = ["cublas", "nvrtc", "curand", "cuda-version-from-build-system"], optional = true }
 wgpu = { version = "24", optional = true }
 pollster = { version = "0.4", optional = true }
 bytemuck = { version = "1.14", features = ["derive"] }

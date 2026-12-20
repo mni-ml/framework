@@ -60,7 +60,12 @@ impl CachingAllocator {
 
     pub fn alloc(&mut self, size: usize) -> CudaSlice<f32> {
         if let Some(list) = self.free_lists.get_mut(&size) {
-            if let Some(buf) = list.pop() {
+            if let Some(mut buf) = list.pop() {
+                // Match the CPU allocator: recycled buffers are returned zeroed.
+                crate::device::GpuDevice::instance()
+                    .stream
+                    .memset_zeros(&mut buf)
+                    .unwrap();
                 return buf;
             }
         }

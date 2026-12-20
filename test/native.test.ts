@@ -11,16 +11,58 @@ import { assert, skip, section } from './helpers.js';
 section('FlashAttention / ResidualLayerNorm / BiasGelu');
 
 if (typeof native.flashAttention === 'function') {
-    const nHeads = 2, seqLen = 4, headDim = 8;
-    const qAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
-    const kAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
-    const vAtt = Tensor.rand([1, nHeads, seqLen, headDim]);
+    const batch = 2, nHeads = 2, seqLen = 4, headDim = 8;
+    const shape = [batch, nHeads, seqLen, headDim];
+    const qAtt = Tensor.rand(shape);
+    const kAtt = Tensor.rand(shape);
+    const vAtt = Tensor.rand(shape);
     const scale = 1.0 / Math.sqrt(headDim);
     const attOut = flashAttention(qAtt, kAtt, vAtt, scale, true);
-    assert(attOut.shape[0] === 1, 'attention batch');
+    assert(attOut.shape[0] === batch, 'attention batch');
     assert(attOut.shape[1] === nHeads, 'attention heads');
     assert(attOut.shape[2] === seqLen, 'attention seq_len');
     assert(attOut.shape[3] === headDim, 'attention head_dim');
+    const outData = attOut.toFloat32();
+    const valueData = vAtt.toFloat32();
+    assert(valueData.every((value, index) =>
+        index % (seqLen * headDim) >= headDim || Math.abs(outData[index] - value) < 1e-5
+    ), 'causal attention preserves the first value row for every batch and head');
+
+    const flatShape = [batch * nHeads, seqLen, headDim];
+    const flatOut = flashAttention(qAtt.view(...flatShape), kAtt.view(...flatShape), vAtt.view(...flatShape), scale, true);
+    assert(flatOut.shape.join(',') === flatShape.join(','), 'flattened attention shape');
+    assert(flatOut.toFloat32().every((value, index) => Math.abs(value - outData[index]) < 1e-5), 'flattened attention values');
+
+    // Seed the caching allocator with nonzero buffers of the gradient size, so backward
+    // reuses them. Create all seeds before freeing any, or each ones() reuses the last one.
+    const seeds = Array.from({ length: 16 }, () => Tensor.ones(shape));
+    seeds.forEach((t) => t.free());
+
+    const zeroData = new Float32Array(batch * nHeads * seqLen * headDim);
+    const qGrad = Tensor.fromFloat32(zeroData, shape).setRequiresGrad(true);
+    const kGrad = Tensor.fromFloat32(zeroData, shape).setRequiresGrad(true);
+    const vGrad = Tensor.ones(shape).setRequiresGrad(true);
+    flashAttention(qGrad, kGrad, vGrad, scale, true).sum().backward();
+    for (const [name, t] of [['query', qGrad], ['key', kGrad], ['value', vGrad]] as const) {
+        assert(t.grad?.shape.join(',') === shape.join(','), `attention ${name} gradient preserves input shape`);
+    }
+    // With Q = K = 0 and V = 1, every dO·V equals dO·O, so dS = 0 and dQ = dK = 0 exactly;
+    // stale data in a recycled gradient buffer would show up here.
+    assert(qGrad.grad!.toFloat32().every((value) => Math.abs(value) < 1e-5), 'attention query gradient is zero for zero keys');
+    assert(kGrad.grad!.toFloat32().every((value) => Math.abs(value) < 1e-5), 'attention key gradient is zero for zero queries');
+    const expectedGrad = [1 + 1 / 2 + 1 / 3 + 1 / 4, 1 / 2 + 1 / 3 + 1 / 4, 1 / 3 + 1 / 4, 1 / 4];
+    assert(vGrad.grad!.toFloat32().every((value, index) =>
+        Math.abs(value - expectedGrad[Math.floor(index / headDim) % seqLen]) < 1e-5
+    ), 'causal attention value gradients');
+
+    const bigShape = [1, 1, 2, 1025];
+    let rejectedBigHeadDim = false;
+    try {
+        flashAttention(Tensor.rand(bigShape), Tensor.rand(bigShape), Tensor.rand(bigShape), scale, true);
+    } catch {
+        rejectedBigHeadDim = true;
+    }
+    assert(rejectedBigHeadDim, 'attention rejects head_dim > 1024 instead of crashing');
 } else {
     skip('flashAttention not available in CPU build');
 }

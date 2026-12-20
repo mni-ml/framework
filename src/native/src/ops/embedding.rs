@@ -64,7 +64,7 @@ pub fn embedding_forward(
     let weight_ptr = store.dev_ptr(weight);
 
     let indices_i32: Vec<i32> = indices.iter().map(|&i| i as i32).collect();
-    let indices_gpu = dev.stream.memcpy_stod(&indices_i32).unwrap();
+    let indices_gpu = dev.stream.clone_htod(&indices_i32).unwrap();
     let indices_ptr = dev.ptr(&indices_gpu);
 
     let out_shape = vec![batch, seq_len, embed_dim];
@@ -131,7 +131,7 @@ pub fn embedding_backward(grad: TensorId, saved: &SavedContext, store: &mut Tens
         let grad_ptr = store.dev_ptr(grad);
 
         let indices_i32: Vec<i32> = indices.iter().map(|&i| i as i32).collect();
-        let indices_gpu = dev.stream.memcpy_stod(&indices_i32).unwrap();
+        let indices_gpu = dev.stream.clone_htod(&indices_i32).unwrap();
         let indices_ptr = dev.ptr(&indices_gpu);
 
         let dw_id = store.zeros(&w_shape);

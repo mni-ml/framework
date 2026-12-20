@@ -80,7 +80,7 @@ pub fn cross_entropy(
     let logits_ptr = store.dev_ptr(logits);
 
     let targets_i32: Vec<i32> = targets.iter().map(|&t| t as i32).collect();
-    let targets_gpu = dev.stream.memcpy_stod(&targets_i32).unwrap();
+    let targets_gpu = dev.stream.clone_htod(&targets_i32).unwrap();
     let targets_ptr = dev.ptr(&targets_gpu);
 
     let losses_id = store.zeros(&[n]);
@@ -159,7 +159,7 @@ pub fn cross_entropy_backward(grad: TensorId, saved: &SavedContext, store: &mut 
         let sm_ptr = store.dev_ptr(*sm_id);
 
         let targets_i32: Vec<i32> = targets.iter().map(|&t| t as i32).collect();
-        let targets_gpu = dev.stream.memcpy_stod(&targets_i32).unwrap();
+        let targets_gpu = dev.stream.clone_htod(&targets_i32).unwrap();
         let targets_ptr = dev.ptr(&targets_gpu);
 
         let dlogits_id = store.zeros(&shape);
